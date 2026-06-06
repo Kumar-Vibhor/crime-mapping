@@ -1,0 +1,494 @@
+﻿{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crime Dashboard</title>
+    <link rel="stylesheet" href="{% static 'crimes/css/style.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+     <style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+  }
+
+  /* Navbar */
+  .navbar {
+    display: flex;
+    justify-content: flex-start;
+    gap : 920px;
+    align-items: center;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.13);
+    
+    padding: 1.75rem;
+    box-shadow: 0 28px 70px rgba(3, 8, 18, 0.25);
+      position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+ z-index: 1000; position: fixed; 
+  }
+
+  /* Logo */
+  .logo {
+    font-size: 20px;
+    font-weight: bold;
+    color: #ffffff;
+  }
+
+  /* Links */
+  .nav-links {
+    display: flex;
+    gap: 25px;
+  }
+
+  .nav-links a {
+    text-decoration: none;
+    color: #ffffff;
+    font-weight: 500;
+    transition: 0.2s;
+  }
+
+  .nav-links a:hover {
+    color: #000;
+  }
+
+  /* Button */
+  .btn {
+    background: #ffffff;
+    color: #fff;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+
+  .btn:hover {
+    background: #ffffff;
+  }
+
+  .leaflet-top { margin-top: 80px; }
+
+  /* Mobile */
+  @media (max-width: 768px) {
+    .nav-links {
+      display: none;
+    }
+  }
+</style>
+
+
+<nav class="navbar">
+  <div class="logo">CrimeMap</div>
+
+  <div class="nav-links">
+    <a href="">Home</a>
+    <a href="/dashboard/">Dashboard</a>
+    <a href="/heatmap/">Day Wise Heatmap</a>
+    
+  </div>
+
+  
+</nav>
+</head>
+<body>
+  
+    <div class="dashboard-shell">
+        <header class="dashboard-header">
+            <div class="hero-copy">
+                <p class="eyebrow">Chicago Crime Analytics</p>
+                <h1>Crime Dashboard</h1>
+                <p class="page-copy">Explore and analyze crime trends in the city with fast filters and clean charts.</p>
+            </div>
+            <div class="actions-row">
+                <div class="date-filters">
+                    <label class="date-label">
+                        Start Date
+                        <input type="date" id="startDate">
+                    </label>
+                    <label class="date-label">
+                        End Date
+                        <input type="date" id="endDate">
+                    </label>
+                </div>
+                <button class="btn-primary" onclick="loadDashboard()">Apply</button>
+            </div>
+        </header>
+
+        <section class="stats-grid">
+            <article class="stat-card">
+                <span class="stat-label">Total Crimes</span>
+                <strong id="totalCrimes">0</strong>
+            </article>
+            <article class="stat-card">
+                <span class="stat-label">Arrests</span>
+                <strong id="arrests">0</strong>
+            </article>
+            <article class="stat-card">
+                <span class="stat-label">Crime Types</span>
+                <strong id="crimeTypes">0</strong>
+            </article>
+            <article class="stat-card">
+                <span class="stat-label">Date Range</span>
+                <strong id="dateRange">All time</strong>
+            </article>
+        </section>
+
+        <section class="charts-grid">
+            <div class="chart-panel">
+                <div class="chart-panel-header">Top Crime Types</div>
+                <canvas id="crimeTypeChart"></canvas>
+            </div>
+            <div class="chart-panel">
+                <div class="chart-panel-header">Arrest vs Non-Arrest</div>
+                <canvas id="arrestChart"></canvas>
+            </div>
+            <div class="chart-panel full-width">
+                <div class="chart-panel-header">Crimes Over Time</div>
+                <canvas id="trendChart"></canvas>
+            </div>
+        </section>
+
+        <footer class="page-actions">
+            <button onclick="window.location.href='/heatmap/'">Day Wise Heatmap</button>
+            <button onclick="window.location.href='/'">Live Map</button>
+        </footer>
+    </div>
+
+<script>
+
+let allCrimes = [];
+
+let crimeChart;
+let arrestChart;
+let trendChart;
+
+fetch('/api/')
+
+.then(response => response.json())
+
+.then(data => {
+
+    allCrimes = data;
+
+    loadDashboard();
+
+});
+
+function loadDashboard(){
+
+    let start =
+        document.getElementById(
+            'startDate'
+        ).value;
+
+    let end =
+        document.getElementById(
+            'endDate'
+        ).value;
+
+    let filtered = allCrimes;
+
+    if(start && end){
+
+        filtered = allCrimes.filter(
+            crime => {
+
+                let date =
+                    crime.occuredat
+                    .slice(0,10);
+
+                return (
+                    date >= start &&
+                    date <= end
+                );
+
+            }
+        );
+
+    }
+
+    let rangeLabel = 'All time';
+
+    if (start && end) {
+        let startLabel = new Date(start).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        let endLabel = new Date(end).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        rangeLabel = `${startLabel} — ${endLabel}`;
+    }
+
+    document.getElementById('dateRange').innerText = rangeLabel;
+
+    document
+    .getElementById(
+        'totalCrimes'
+    )
+    .innerText =
+        filtered.length;
+
+    let arrests =
+        filtered.filter(
+            crime =>
+            crime.arreststatus
+        ).length;
+
+    document
+    .getElementById(
+        'arrests'
+    )
+    .innerText =
+        arrests;
+
+  
+      let crimeTypeCounts = {};
+let arrestTypeCounts = {};
+
+filtered.forEach(crime => {
+
+    let type = crime.crime_type;
+
+    if (!type) return;
+
+    crimeTypeCounts[type] =
+        (crimeTypeCounts[type] || 0) + 1;
+
+    if (crime.arreststatus) {
+
+        arrestTypeCounts[type] =
+            (arrestTypeCounts[type] || 0) + 1;
+
+    }
+
+});
+
+document
+.getElementById(
+    'crimeTypes'
+)
+.innerText =
+
+Object.keys(
+    crimeTypeCounts
+).length;
+
+let sortedCrimeTypes =
+
+    Object.entries(
+        crimeTypeCounts
+    )
+
+    .sort(
+        (a,b)=>
+        b[1]-a[1]
+    )
+
+    .slice(0,10);
+
+let labels =
+
+    sortedCrimeTypes.map(
+        item => item[0]
+    );
+
+let crimeCounts =
+
+    sortedCrimeTypes.map(
+        item => item[1]
+    );
+
+let arrestCounts =
+
+    labels.map(
+        type =>
+        arrestTypeCounts[type] || 0
+    );
+
+if(crimeChart){
+
+    crimeChart.destroy();
+
+}
+
+crimeChart =
+
+    new Chart(
+
+        document
+        .getElementById(
+            'crimeTypeChart'
+        ),
+
+        {
+
+            type:'bar',
+
+            data:{
+
+                labels:labels,
+
+                datasets:[
+
+                    {
+
+                        label:'Total Crimes',
+
+                        data:crimeCounts,
+
+                        backgroundColor:
+                        'blue'
+
+                    },
+
+                    {
+
+                        label:'Arrests',
+
+                        data:arrestCounts,
+
+                        backgroundColor:
+                        'pink'
+
+                    }
+
+                ]
+
+            },
+
+            options:{
+
+                responsive:true,
+
+                scales:{
+
+                    y:{
+
+                        beginAtZero:true
+
+                    }
+
+                }
+
+            }
+
+        }
+    );
+   
+    if(arrestChart){
+
+        arrestChart.destroy();
+
+    }
+
+    arrestChart =
+
+        new Chart(
+
+            document
+            .getElementById(
+                'arrestChart'
+            ),
+
+            {
+
+                type:'pie',
+
+                data:{
+
+                    labels:[
+                        'Arrests',
+                        'No Arrest'
+                    ],
+
+                    datasets:[{
+
+                        data:[
+                            arrests,
+                            filtered.length
+                            - arrests
+                        ]
+                    }]
+
+                }
+
+            }
+
+        );
+
+    let dailyCounts = {};
+
+    filtered.forEach(crime => {
+
+        let day =
+
+            crime.occuredat
+            .slice(0,10);
+
+        dailyCounts[day] =
+
+            (
+                dailyCounts[day]
+                || 0
+            ) + 1;
+
+    });
+
+    let trendLabels =
+
+        Object.keys(
+            dailyCounts
+        ).sort();
+
+    let trendData =
+
+        trendLabels.map(
+            day =>
+            dailyCounts[day]
+        );
+
+    if(trendChart){
+
+        trendChart.destroy();
+
+    }
+
+    trendChart =
+
+        new Chart(
+
+            document
+            .getElementById(
+                'trendChart'
+            ),
+
+            {
+
+                type:'line',
+
+                data:{
+
+                    labels:
+                        trendLabels,
+
+                    datasets:[{
+
+                        label:
+                        'Crimes',
+
+                        data:
+                        trendData
+
+                    }]
+
+                }
+
+            }
+
+        );
+
+}
+
+</script>
+</body>
+</html>
